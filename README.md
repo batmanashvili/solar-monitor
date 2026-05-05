@@ -5,10 +5,7 @@ dashboard, delivered over Telegram.
 
 ## How it works
 
-We do not drive a browser — Solarman's anti-bot rejects every flavor of
-Playwright we tried. Instead, we replay the dashboard's own XHR calls
-directly with `requests`, using a JWT bearer token captured once from
-DevTools. Both the realtime check and the daily total come from a single
+Both the realtime check and the daily total come from a single
 endpoint:
 
 ```
@@ -31,7 +28,7 @@ solar-monitor/
 └── .venv/        # Python venv (playwright unused now, just requests + dotenv)
 ```
 
-## Env vars (in `~/.env`)
+## Env vars (in `.env`)
 
 ```
 TELEGRAM_BOT_TOKEN=...
