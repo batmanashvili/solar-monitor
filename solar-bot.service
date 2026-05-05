@@ -1,0 +1,14 @@
+[Unit]
+Description=Solar monitor Telegram bot (long-poll listener)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/agents/solar-monitor
+ExecStart=%h/agents/solar-monitor/.venv/bin/python %h/agents/solar-monitor/bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
