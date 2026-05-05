@@ -18,10 +18,10 @@ import solarman
 from analytics import (
     build_hourly_rows,
     current_weather_code,
-    magazia_low_alert,
+    low_power_alert,
 )
 from plants import PLANTS
-from reports import build_hourly_report, build_magazia_low_alert
+from reports import build_hourly_report, build_low_power_alert
 from telegram import send_to_group
 
 ALERT_HOUR_RANGE = (10, 17)  # post at 10:00..16:00 inclusive
@@ -50,9 +50,9 @@ def main() -> int:
 
     send_to_group(build_hourly_report(now, hourly, weather_code))
 
-    alert = magazia_low_alert(hourly, now)
+    alert = low_power_alert(hourly, now)
     if alert:
-        send_to_group(build_magazia_low_alert(alert, now))
+        send_to_group(build_low_power_alert(alert, now))
 
     return 0
 

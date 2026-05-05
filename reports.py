@@ -4,8 +4,9 @@ from __future__ import annotations
 from datetime import datetime
 
 from analytics import (
+    LOW_POWER_ALERT_KW,
     FleetTotals,
-    MagaziaLowAlert,
+    LowPowerAlert,
     PlantDaily,
     PlantHourly,
     aggregate_magazia_daily,
@@ -111,18 +112,13 @@ def build_daily_report(
     return header + "\n\n" + "\n\n".join(blocks) + "\n\n" + footer
 
 
-def build_magazia_low_alert(alert: MagaziaLowAlert, when: datetime) -> str:
+def build_low_power_alert(alert: LowPowerAlert, when: datetime) -> str:
     parts = [
-        "⚠ <b>magazia — დაბალი გამომუშავება</b>",
+        "⚠ <b>დაბალი გამომუშავება</b>",
         f"{when:%H:%M} — {fmt_date_ge(when)}",
         "",
     ]
-    for name in alert.offenders:
-        row = alert.by_name[name]
+    for row in alert.offenders:
         kw = fmt_kw(row.current_kw) if row.current_kw is not None else "—"
-        parts.append(f"⛔ {name}: {kw} (ზღვარი 10 kW)")
-    for name in alert.healthy:
-        row = alert.by_name[name]
-        kw = fmt_kw(row.current_kw) if row.current_kw is not None else "—"
-        parts.append(f"✅ {name}: {kw}")
+        parts.append(f"⛔ {row.plant.name}: {kw} (ზღვარი {LOW_POWER_ALERT_KW:.0f} kW)")
     return "\n".join(parts)

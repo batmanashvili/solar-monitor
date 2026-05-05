@@ -16,7 +16,7 @@ from locale_ge import (
     STATUS_OFFLINE,
     STATUS_PARTIAL,
 )
-from plants import MAGAZIA, MAGAZIA_PEAK_KW, Plant
+from plants import MAGAZIA_PEAK_KW, Plant
 from pvgis import expected_daily_kwh, expected_hour_kw
 
 # --- Tunable thresholds ---------------------------------------------------
@@ -37,9 +37,10 @@ OFFLINE_KWH_DAILY = 0.5
 # treat as offline regardless of the last reported value.
 STALE_AFTER_SECONDS = 30 * 60
 
-# Magazia-specific low-power alert threshold (per spec).
-MAGAZIA_ALERT_LOW_KW = 10.0
-MAGAZIA_ALERT_HOUR_RANGE = (10, 16)
+# Fleet-wide low-power alert: any plant producing below this during the
+# alert window triggers a separate Georgian alert naming the offender(s).
+LOW_POWER_ALERT_KW = 5.0
+LOW_POWER_ALERT_HOUR_RANGE = (10, 18)
 
 # Daylight bracket — kept consistent with pvgis SUNRISE_HOUR/SUNSET_HOUR.
 DAYLIGHT_HOUR_RANGE = (6, 19)
@@ -204,27 +205,31 @@ def fleet_totals(rows: list[PlantDaily]) -> FleetTotals:
     return FleetTotals(actual_kwh=actual, expected_kwh=expected)
 
 
-# --- Magazia low-power alert ---------------------------------------------
+# --- Fleet-wide low-power alert ------------------------------------------
 
 @dataclass(frozen=True)
-class MagaziaLowAlert:
-    offenders: list[str]   # e.g. ["magazia30"] or ["magazia30", "magazia50"]
-    healthy: list[str]
-    by_name: dict[str, PlantHourly]
+class LowPowerAlert:
+    offenders: list[PlantHourly]   # plants whose current_kw < LOW_POWER_ALERT_KW
 
 
-def magazia_low_alert(rows: list[PlantHourly], now: datetime) -> MagaziaLowAlert | None:
-    if not (MAGAZIA_ALERT_HOUR_RANGE[0] <= now.hour < MAGAZIA_ALERT_HOUR_RANGE[1]):
+def low_power_alert(rows: list[PlantHourly], now: datetime) -> LowPowerAlert | None:
+    """Surface any plant producing below LOW_POWER_ALERT_KW during the window.
+
+    Plants with no data (current_kw is None) are *not* included here —
+    they're already classified as გათიშული in the hourly report and
+    re-flagging them every hour would be noise. This alert is for plants
+    that are reporting but barely producing, e.g. one of the magazia
+    inverters dying mid-day.
+    """
+    if not (LOW_POWER_ALERT_HOUR_RANGE[0] <= now.hour < LOW_POWER_ALERT_HOUR_RANGE[1]):
         return None
-    pair = {r.plant.name: r for r in rows if r.plant.group == "magazia"}
     offenders = [
-        name for name, r in pair.items()
-        if (r.current_kw is not None) and r.current_kw < MAGAZIA_ALERT_LOW_KW
+        r for r in rows
+        if r.current_kw is not None and r.current_kw < LOW_POWER_ALERT_KW
     ]
     if not offenders:
         return None
-    healthy = [name for name in pair if name not in offenders]
-    return MagaziaLowAlert(offenders=offenders, healthy=healthy, by_name=pair)
+    return LowPowerAlert(offenders=offenders)
 
 
 # --- Convenience: build per-plant rows from raw API payloads -------------

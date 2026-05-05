@@ -26,26 +26,36 @@ STATUS_EMOJI: dict[str, str] = {
     STATUS_HIGH: "🌟",
 }
 
-# Solarman weatherPic codes seen so far: sunny, cloudy. Others mapped on
-# best guess; edit freely as new codes appear.
+# Solarman weatherPic codes (lowercase) → "<emoji> <Georgian label>".
+# Edit freely as new codes appear.
 WEATHER_GE: dict[str, str] = {
-    "sunny":          "მზიანი",
-    "clear":          "მზიანი",
-    "partly_cloudy":  "ნაწილობრივ ღრუბლიანი",
-    "cloudy":         "ღრუბლიანი",
-    "overcast":       "მოღრუბლული",
-    "rainy":          "წვიმიანი",
-    "rain":           "წვიმიანი",
-    "drizzle":        "ჟინჟღვლა",
-    "thunderstorm":   "ჭექა-ქუხილი",
-    "snow":           "თოვლიანი",
-    "snowy":          "თოვლიანი",
-    "fog":            "ნისლიანი",
-    "foggy":          "ნისლიანი",
-    "windy":          "ქარიანი",
+    "sunny":          "☀️ მზიანი",
+    "clear":          "☀️ მზიანი",
+    "mostly_sunny":   "🌤️ უმეტესად მზიანი",
+    "partly_cloudy":  "⛅ ნაწილობრივ ღრუბლიანი",
+    "cloudy":         "☁️ ღრუბლიანი",
+    "overcast":       "🌥️ მოღრუბლული",
+    "rainy":          "🌧️ წვიმიანი",
+    "rain":           "🌧️ წვიმიანი",
+    "showers":        "🌦️ ცვალებადი წვიმა",
+    "drizzle":        "🌦️ ჟინჟღვლა",
+    "thunderstorm":   "⛈️ ჭექა-ქუხილი",
+    "lightning":      "🌩️ ელვა",
+    "snow":           "❄️ თოვლიანი",
+    "snowy":          "❄️ თოვლიანი",
+    "sleet":          "🌨️ თოვლ-წვიმა",
+    "hail":           "🧊 სეტყვა",
+    "fog":            "🌫️ ნისლიანი",
+    "foggy":          "🌫️ ნისლიანი",
+    "haze":           "🌫️ ბურუსი",
+    "windy":          "💨 ქარიანი",
+    "storm":          "🌪️ შტორმი",
+    "hot":            "🥵 ცხელა",
+    "cold":           "🥶 ცივა",
+    "night":          "🌙 ღამე",
 }
 
-UNKNOWN_WEATHER = "უცნობი ამინდი"
+UNKNOWN_WEATHER = "❓ უცნობი ამინდი"
 
 
 def weather_to_georgian(code: str | None) -> str:

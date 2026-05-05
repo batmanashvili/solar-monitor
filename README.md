@@ -53,9 +53,12 @@ operational decision, the 3° difference is acceptable for 1-kWp expectations.
   daily summary. Open to anyone in the group.
 - **`/power` in DM, authorized users only** — live per-plant kW dump in
   English, useful for ad-hoc spot checks. Silent in groups.
-- **Magazia low-power alert** — if either `magazia30` or `magazia50` drops
-  below 10 kW between 10:00 and 16:00, a separate Georgian alert names the
-  offender.
+- **Low-power alert (any plant)** — if any plant in the fleet is producing
+  below 5 kW between 10:00 and 18:00 (and is reporting at all), a separate
+  Georgian alert lists every offender by name. Because `magazia30` and
+  `magazia50` are catalogued separately in `plants.py`, the alert names
+  the specific failed inverter even though they share the daily/hourly
+  combined "magazia" block.
 
 Unrecognized commands and unauthorized `/power` attempts are dropped silently.
 
