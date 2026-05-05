@@ -1,0 +1,18 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# leftovers from the abandoned browser-automation approach
+chrome_profile/
+plant_snapshot.html
+plant_snapshot.png
+
+# runtime artefacts
+logs/
+*.log
