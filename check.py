@@ -1,14 +1,30 @@
 #!/usr/bin/env python3
-"""Hourly: alert if the most recent reading is below threshold during daylight."""
+"""Hourly cron job: post the Georgian fleet status report.
+
+Runs every hour at :00; only emits a message during the daylight window
+[ALERT_HOUR_RANGE]. Outside of it the script returns immediately so we
+don't spam the group at night.
+
+If either magazia30 or magazia50 dips below the alert threshold during
+the working window, an additional Georgian alert is posted naming the
+specific offender (per SOLAR_PLANTS.md spec).
+"""
 from __future__ import annotations
 
 import sys
 from datetime import datetime
 
-from lib import TokenExpired, fetch_day_record, send_telegram
+import solarman
+from analytics import (
+    build_hourly_rows,
+    current_weather_code,
+    magazia_low_alert,
+)
+from plants import PLANTS
+from reports import build_hourly_report, build_magazia_low_alert
+from telegram import send_to_group
 
-LOW_KW_THRESHOLD = 1.0
-ALERT_HOUR_RANGE = (10, 16)
+ALERT_HOUR_RANGE = (10, 17)  # post at 10:00..16:00 inclusive
 
 
 def main() -> int:
@@ -17,27 +33,27 @@ def main() -> int:
         return 0
 
     try:
-        data = fetch_day_record(now.year, now.month, now.day)
-    except TokenExpired as e:
-        send_telegram(f"⚠ Solar monitor: {e} (refresh from DevTools and update ~/.env)")
+        records = {
+            p.id: solarman.fetch_day_record(p.id, now.year, now.month, now.day)
+            for p in PLANTS
+        }
+        weather = solarman.fetch_weather(now.year, now.month, now.day)
+    except solarman.TokenExpired as e:
+        send_to_group(f"⚠ {e}")
         return 1
     except Exception as e:
-        send_telegram(f"⚠ Solar monitor: fetch failed at {now:%H:%M} — {e!r}")
+        send_to_group(f"⚠ ანგარიშის მოპოვებისას შეცდომა: {e!r}")
         return 1
 
-    valid = [r for r in data.get("records") or [] if r.get("generationPower") is not None]
-    if not valid:
-        return 0
+    weather_code = current_weather_code(weather, now.timestamp())
+    hourly = build_hourly_rows(list(PLANTS), records, now)
 
-    latest = valid[-1]
-    kw = float(latest["generationPower"])
-    ts = datetime.fromtimestamp(float(latest["dateTime"]))
+    send_to_group(build_hourly_report(now, hourly, weather_code))
 
-    if kw < LOW_KW_THRESHOLD:
-        send_telegram(
-            f"⚠ Solar low: <b>{kw:.2f} kW</b> at {ts:%H:%M} "
-            f"(threshold {LOW_KW_THRESHOLD} kW)"
-        )
+    alert = magazia_low_alert(hourly, now)
+    if alert:
+        send_to_group(build_magazia_low_alert(alert, now))
+
     return 0
 
 

@@ -1,28 +1,33 @@
 #!/usr/bin/env python3
-"""Solar bot — long-polls Telegram, handles a small command set.
+"""Telegram bot — long-polls, handles /s, /summary, /power, /help.
 
-Routing rules:
-- /s or /summary → today's total kWh. Allowed in group AND in DM, from anyone.
-- /power        → live kW. Only in DM, only from TELEGRAM_AUTHORIZED_USERS.
-- /help         → command list, anywhere.
+Routing rules (per spec):
+- /s, /summary  → daily Georgian summary. Anyone, anywhere.
+- /power        → live per-plant kW table. DM only, AUTHORIZED_USERS only.
+- /help         → command list (Georgian in groups, English in DM).
+- Anything else → silent.
 
-Anything else, or restricted commands invoked outside their allowed
-context, is silently ignored.
+Non-authorized /power attempts and unknown commands are dropped silently
+to avoid noise, especially in groups.
 """
 from __future__ import annotations
 
 import logging
-import os
 import time
 from datetime import datetime
 
 import requests
 
-from lib import TG_TOKEN, TokenExpired, fetch_day_record
-
-AUTHORIZED_USERS = {
-    int(x) for x in os.environ.get("TELEGRAM_AUTHORIZED_USERS", "").split(",") if x.strip()
-}
+import solarman
+from analytics import (
+    build_daily_rows,
+    current_weather_code,
+    latest_reading,
+)
+from config import AUTHORIZED_USERS, TG_TOKEN
+from plants import PLANTS
+from reports import build_daily_report
+from telegram import reply
 
 API = f"https://api.telegram.org/bot{TG_TOKEN}"
 
@@ -30,72 +35,72 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("solar-bot")
 
 
-def reply(chat_id: int, text: str, reply_to: int | None = None) -> None:
-    payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
-    if reply_to is not None:
-        payload["reply_to_message_id"] = reply_to
-    try:
-        r = requests.post(f"{API}/sendMessage", data=payload, timeout=15)
-        if not r.ok:
-            log.warning("telegram reply failed %s: %s", r.status_code, r.text[:200])
-    except requests.RequestException as e:
-        log.warning("telegram reply error: %r", e)
-
+# --- Command handlers ----------------------------------------------------
 
 def cmd_summary(chat_id: int, msg_id: int) -> None:
     now = datetime.now()
     try:
-        data = fetch_day_record(now.year, now.month, now.day)
-    except TokenExpired as e:
+        records = {
+            p.id: solarman.fetch_day_record(p.id, now.year, now.month, now.day)
+            for p in PLANTS
+        }
+        weather = solarman.fetch_weather(now.year, now.month, now.day)
+    except solarman.TokenExpired as e:
         reply(chat_id, f"⚠ {e}", msg_id)
         return
     except Exception as e:
-        reply(chat_id, f"⚠ Fetch failed: {e!r}", msg_id)
+        reply(chat_id, f"⚠ შეცდომა: {e!r}", msg_id)
         return
 
-    stats = data.get("statistics") or {}
-    kwh = stats.get("generationValue")
-    full_hours = stats.get("fullPowerHoursDay")
-    if kwh is None:
-        reply(chat_id, "No data for today yet.", msg_id)
-        return
-
-    msg = f"☀ Solar — {now:%a %d %b}\nToday: <b>{kwh:.1f} kWh</b>"
-    if full_hours is not None:
-        msg += f"\nFull-sun-equivalent: {full_hours:.2f} h"
-    reply(chat_id, msg, msg_id)
+    weather_code = current_weather_code(weather, now.timestamp())
+    daily = build_daily_rows(list(PLANTS), records, now)
+    reply(chat_id, build_daily_report(now, daily, weather_code), msg_id)
 
 
 def cmd_power(chat_id: int, msg_id: int) -> None:
+    """Per-plant live kW — DM only, in English (DM is multilingual per spec)."""
     now = datetime.now()
     try:
-        data = fetch_day_record(now.year, now.month, now.day)
-    except TokenExpired as e:
+        records = {
+            p.id: solarman.fetch_day_record(p.id, now.year, now.month, now.day)
+            for p in PLANTS
+        }
+    except solarman.TokenExpired as e:
         reply(chat_id, f"⚠ {e}", msg_id)
         return
     except Exception as e:
-        reply(chat_id, f"⚠ Fetch failed: {e!r}", msg_id)
+        reply(chat_id, f"⚠ {e!r}", msg_id)
         return
 
-    valid = [r for r in data.get("records") or [] if r.get("generationPower") is not None]
-    if not valid:
-        reply(chat_id, "No live data yet today.", msg_id)
-        return
-
-    latest = valid[-1]
-    kw = float(latest["generationPower"])
-    ts = datetime.fromtimestamp(float(latest["dateTime"]))
-    reply(chat_id, f"⚡ Live: <b>{kw:.2f} kW</b> at {ts:%H:%M}", msg_id)
-
-
-def cmd_help(chat_id: int, msg_id: int, *, in_group: bool) -> None:
-    lines = ["Commands:", "/s or /summary — today's total kWh"]
-    if not in_group:
-        lines.append("/power — current live kW (authorized users only)")
+    lines = [f"⚡ <b>Live @ {now:%H:%M}</b>"]
+    for p in PLANTS:
+        recs = (records.get(p.id) or {}).get("records") or []
+        kw, ts = latest_reading(recs)
+        if kw is None:
+            lines.append(f"  {p.name}: no data")
+        else:
+            ratio = kw / p.peak_kw * 100
+            lines.append(f"  {p.name}: {kw:.1f} kW / {p.peak_kw:.0f} ({ratio:.0f}%) — {ts:%H:%M}")
     reply(chat_id, "\n".join(lines), msg_id)
 
 
-def handle_update(update: dict) -> None:
+HELP_GE = (
+    "ბრძანებები:\n"
+    "/s ან /summary — დღიური ანგარიში\n"
+    "/help — ეს შეტყობინება"
+)
+
+HELP_EN = (
+    "Commands:\n"
+    "/s or /summary — daily summary (Georgian)\n"
+    "/power — live per-plant kW (DM, authorized users only)\n"
+    "/help — this list"
+)
+
+
+# --- Update dispatcher ---------------------------------------------------
+
+def handle(update: dict) -> None:
     msg = update.get("message")
     if not msg or "text" not in msg:
         return
@@ -105,12 +110,10 @@ def handle_update(update: dict) -> None:
 
     chat = msg["chat"]
     chat_id = chat["id"]
-    chat_type = chat.get("type", "")
-    in_group = chat_type in ("group", "supergroup")
+    in_group = chat.get("type", "") in ("group", "supergroup")
     msg_id = msg["message_id"]
     user_id = (msg.get("from") or {}).get("id")
 
-    # Strip @BotName suffix that Telegram adds in group commands
     cmd = text.split()[0].lower()
     if "@" in cmd:
         cmd = cmd.split("@", 1)[0]
@@ -118,15 +121,17 @@ def handle_update(update: dict) -> None:
     if cmd in ("/s", "/summary"):
         cmd_summary(chat_id, msg_id)
     elif cmd == "/help":
-        cmd_help(chat_id, msg_id, in_group=in_group)
+        reply(chat_id, HELP_GE if in_group else HELP_EN, msg_id)
     elif cmd == "/power":
         if in_group:
-            return  # silent in groups
+            return  # silent in group
         if user_id not in AUTHORIZED_USERS:
             return  # silent for unauthorized
         cmd_power(chat_id, msg_id)
-    # unknown commands: silent
+    # everything else: silent
 
+
+# --- Long-poll loop ------------------------------------------------------
 
 def main() -> None:
     log.info("solar-bot starting (authorized=%s)", AUTHORIZED_USERS or "<none>")
@@ -146,7 +151,7 @@ def main() -> None:
             for update in r.json().get("result", []):
                 offset = update["update_id"] + 1
                 try:
-                    handle_update(update)
+                    handle(update)
                 except Exception:
                     log.exception("update handler crashed; continuing")
         except requests.RequestException as e:
