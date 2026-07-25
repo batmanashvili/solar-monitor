@@ -2,40 +2,110 @@
 
 We do not drive a browser — Solarman's anti-bot rejects every flavour of
 Playwright we tried. Instead this module replays the dashboard's own
-authenticated XHRs with a JWT bearer token captured once from DevTools
-"Copy as cURL". When the token rotates (~every 2 months), one of these
-calls will return 401 and we raise `TokenExpired`.
+authenticated XHRs with a JWT bearer token. When the access token expires
+(~24h), we use the long-lived refresh token (valid ~6 months) to get a new
+one automatically and persist it back to .env.
 """
 from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
 
 import requests
 
 from config import (
     SOLARMAN_BASE_URL,
+    SOLARMAN_REFRESH_TOKEN,
     SOLARMAN_REGION_NATION_ID,
     SOLARMAN_TIMEZONE,
     SOLARMAN_TOKEN,
+    ROOT,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class TokenExpired(RuntimeError):
-    """Raised when the API returns 401/403 — refresh the JWT."""
+    """Raised when the API returns 401/403 and no refresh token is available."""
 
 
-_HEADERS = {
-    "accept": "application/json, text/plain, */*",
-    "authorization": f"Bearer {SOLARMAN_TOKEN}",
-    "user-agent": (
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
-    ),
-}
+# Mutable access token — updated in-process when auto-refresh succeeds.
+_access_token: str = SOLARMAN_TOKEN
+_refresh_token: str = SOLARMAN_REFRESH_TOKEN
+
+_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
+)
+
+
+def _headers() -> dict:
+    return {
+        "accept": "application/json, text/plain, */*",
+        "authorization": f"Bearer {_access_token}",
+        "user-agent": _UA,
+    }
+
+
+def _do_refresh() -> bool:
+    """Exchange the refresh token for a new access token. Returns True on success."""
+    global _access_token, _refresh_token
+    if not _refresh_token:
+        return False
+    try:
+        r = requests.post(
+            f"{SOLARMAN_BASE_URL}/oauth2-s/oauth/token",
+            headers={
+                "content-type": "application/x-www-form-urlencoded",
+                "user-agent": _UA,
+                "log-area": "EU",
+                "log-channel": "Web",
+                "log-platform-code": "SOLARMAN_BUSINESS",
+            },
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": _refresh_token,
+                "client_id": "test",
+            },
+            timeout=20,
+        )
+        if not r.ok:
+            logger.warning("token refresh failed: %s %s", r.status_code, r.text)
+            return False
+        data = r.json()
+        new_access = data.get("access_token", "")
+        new_refresh = data.get("refresh_token", _refresh_token)
+        if not new_access:
+            return False
+        _access_token = new_access
+        _refresh_token = new_refresh
+        _persist_tokens(new_access, new_refresh)
+        logger.info("access token auto-refreshed successfully")
+        return True
+    except Exception as e:
+        logger.warning("token refresh error: %s", e)
+        return False
+
+
+def _persist_tokens(access: str, refresh: str) -> None:
+    """Write updated tokens back to .env so they survive a restart."""
+    env_path = ROOT / ".env"
+    text = env_path.read_text()
+    text = re.sub(r"(?m)^SOLARMAN_TOKEN=.*$", f"SOLARMAN_TOKEN={access}", text)
+    text = re.sub(r"(?m)^SOLARMAN_REFRESH_TOKEN=.*$", f"SOLARMAN_REFRESH_TOKEN={refresh}", text)
+    env_path.write_text(text)
 
 
 def _get(url: str, params: dict | None = None) -> dict:
-    r = requests.get(url, headers=_HEADERS, params=params, timeout=20)
+    r = requests.get(url, headers=_headers(), params=params, timeout=20)
     if r.status_code in (401, 403):
-        raise TokenExpired(f"{r.status_code} from {url} — refresh SOLARMAN_TOKEN")
+        if _do_refresh():
+            r = requests.get(url, headers=_headers(), params=params, timeout=20)
+            if r.status_code in (401, 403):
+                raise TokenExpired(f"{r.status_code} after token refresh — refresh_token may be expired")
+        else:
+            raise TokenExpired(f"{r.status_code} from {url} — refresh SOLARMAN_TOKEN or SOLARMAN_REFRESH_TOKEN")
     r.raise_for_status()
     return r.json()
 

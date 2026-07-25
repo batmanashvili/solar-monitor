@@ -28,7 +28,7 @@ PLANTS: tuple[Plant, ...] = (
     Plant(65363631, "naokhrebi", 50,  "Vale",  "ground", 37, "ground_37", None),
     Plant(65355538, "EMPA",      500, "Arali", "ground", 37, "ground_37", None),
     Plant(65773276, "magazia50", 50,  "Arali", "roof",   3,  "roof_3",   "magazia"),
-    Plant(65773310, "magazia30", 30,  "Arali", "roof",   3,  "roof_3",   "magazia"),
+    Plant(66329723, "magazia30", 30,  "Arali", "roof",   3,  "roof_3",   "magazia"),
 )
 
 PLANTS_BY_ID: dict[int, Plant] = {p.id: p for p in PLANTS}

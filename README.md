@@ -137,10 +137,10 @@ will post `⚠ ... 401 ...` to the group. To refresh:
 
 1. In Chrome, open `globalpro.solarmanpv.com` and sign in.
 2. F12 → Network → Fetch/XHR → reload the page.
-3. Right-click any `/maintain-s/...` request → **Copy → Copy as cURL (bash)**.
+3. Right-click any request related to solarman → **Copy → Copy as cURL (bash)**.
 4. From the `authorization: Bearer ...` line, copy everything after `Bearer `.
 5. Replace the value of `SOLARMAN_TOKEN` in `.env`.
-6. `systemctl --user restart solar-bot` (so the bot picks up the new token).
+6. `systemctl --user restart solar-bot` (so the bot picks up the new token). asd
 
 The cron jobs read `.env` on every invocation, so they pick up the new token
 on their next scheduled run automatically.

@@ -21,6 +21,7 @@ AUTHORIZED_USERS: frozenset[int] = frozenset(
 # --- Solarman --------------------------------------------------------------
 SOLARMAN_BASE_URL: str = os.environ.get("SOLARMAN_BASE_URL", "https://globalpro.solarmanpv.com")
 SOLARMAN_TOKEN: str = os.environ["SOLARMAN_TOKEN"]
+SOLARMAN_REFRESH_TOKEN: str = os.environ.get("SOLARMAN_REFRESH_TOKEN", "")
 
 # Account-wide weather query params. Captured once from DevTools cURL —
 # revisit if weather output drifts from reality.
