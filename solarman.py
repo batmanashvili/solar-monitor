@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from pathlib import Path
 
 import requests
@@ -33,6 +34,11 @@ class TokenExpired(RuntimeError):
 # Mutable access token — updated in-process when auto-refresh succeeds.
 _access_token: str = SOLARMAN_TOKEN
 _refresh_token: str = SOLARMAN_REFRESH_TOKEN
+
+# Serializes refreshes so a burst of 401/403s triggers exactly one token
+# exchange; callers that lose the race just retry with the token the
+# winner obtained instead of refreshing again themselves.
+_refresh_lock = threading.Lock()
 
 _UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -98,9 +104,17 @@ def _persist_tokens(access: str, refresh: str) -> None:
 
 
 def _get(url: str, params: dict | None = None) -> dict:
+    token_used = _access_token
     r = requests.get(url, headers=_headers(), params=params, timeout=20)
     if r.status_code in (401, 403):
-        if _do_refresh():
+        with _refresh_lock:
+            if _access_token != token_used:
+                # Another call already refreshed while we were waiting for
+                # the lock — reuse that token instead of refreshing again.
+                refreshed = True
+            else:
+                refreshed = _do_refresh()
+        if refreshed:
             r = requests.get(url, headers=_headers(), params=params, timeout=20)
             if r.status_code in (401, 403):
                 raise TokenExpired(f"{r.status_code} after token refresh — refresh_token may be expired")
