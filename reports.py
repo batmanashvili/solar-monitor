@@ -34,6 +34,18 @@ def fmt_date_ge(when: datetime) -> str:
     return f"{when.day} {GEORGIAN_MONTHS[when.month - 1]}"
 
 
+# Long values (ones with a parenthetical diff, e.g. "13.0 kW (3.0 kW ...)")
+# get their own indented line below the bold label instead of trailing it,
+# so the wrapped continuation is never confused with the next label.
+_INDENT = "  "
+
+
+def _field(label: str, value: str) -> str:
+    if "(" in value:
+        return f"<b>{label}:</b>\n{_INDENT}{value}"
+    return f"<b>{label}:</b> {value}"
+
+
 # --- Per-plant blocks ----------------------------------------------------
 
 def _block_hourly(row: PlantHourly, weather_ge: str) -> str:
@@ -47,13 +59,15 @@ def _block_hourly(row: PlantHourly, weather_ge: str) -> str:
     else:
         gen = "—"
         avg = fmt_kw(row.expected_kw) if row.expected_kw > 0 else "—"
-    return (
-        f'სახელი: "{row.plant.name}" {em}\n'
-        f'სტატუსი: "{row.status}"\n'
-        f"გამოიმუშავა: {gen}\n"
-        f"მოსალოდნელი გამომუშავება: {avg}\n"
-        f"ამინდი: {weather_ge}"
-    )
+    name_val = f'"{row.plant.name}" {em}'
+    status_val = f'"{row.status}"'
+    return "\n".join((
+        _field("სახელი", name_val),
+        _field("სტატუსი", status_val),
+        _field("გამოიმუშავა", gen),
+        _field("მოსალოდნელი გამომუშავება", avg),
+        _field("ამინდი", weather_ge),
+    ))
 
 
 def _block_daily(row: PlantDaily, weather_ge: str) -> str:
@@ -67,13 +81,15 @@ def _block_daily(row: PlantDaily, weather_ge: str) -> str:
     else:
         gen = "—"
         avg = fmt_kwh(row.expected_kwh) if row.expected_kwh > 0 else "—"
-    return (
-        f'სახელი: "{row.plant.name}" {em}\n'
-        f'სტატუსი: "{row.status}"\n'
-        f"გამოიმუშავა: {gen}\n"
-        f"მოსალოდნელი გამომუშავება: {avg}\n"
-        f"ამინდი: {weather_ge}"
-    )
+    name_val = f'"{row.plant.name}" {em}'
+    status_val = f'"{row.status}"'
+    return "\n".join((
+        _field("სახელი", name_val),
+        _field("სტატუსი", status_val),
+        _field("გამოიმუშავა", gen),
+        _field("მოსალოდნელი გამომუშავება", avg),
+        _field("ამინდი", weather_ge),
+    ))
 
 
 def _block_monthly(row: PlantMonthly) -> str:
@@ -87,12 +103,14 @@ def _block_monthly(row: PlantMonthly) -> str:
     else:
         gen = "—"
         avg = fmt_kwh(row.expected_kwh) if row.expected_kwh > 0 else "—"
-    return (
-        f'სახელი: "{row.plant.name}" {em}\n'
-        f'სტატუსი: "{row.status}"\n'
-        f"გამოიმუშავა: {gen}\n"
-        f"მოსალოდნელი გამომუშავება: {avg}"
-    )
+    name_val = f'"{row.plant.name}" {em}'
+    status_val = f'"{row.status}"'
+    return "\n".join((
+        _field("სახელი", name_val),
+        _field("სტატუსი", status_val),
+        _field("გამოიმუშავა", gen),
+        _field("მოსალოდნელი გამომუშავება", avg),
+    ))
 
 
 # --- Top-level builders --------------------------------------------------
