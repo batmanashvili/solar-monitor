@@ -123,6 +123,18 @@ def fetch_day_record(plant_id: int, year: int, month: int, day: int) -> dict:
     return _get(url, {"year": year, "month": month, "day": day})
 
 
+def fetch_month_record(plant_id: int, year: int, month: int) -> dict:
+    """Power record for a single plant across a calendar month (to date).
+
+    Returns a dict with:
+      - statistics.generationValue  (month-to-date total kWh)
+      - records[]                   (one entry per elapsed day: day,
+                                     generationValue, fullPowerHoursDay)
+    """
+    url = f"{SOLARMAN_BASE_URL}/maintain-s/history/power/{plant_id}/stats/month"
+    return _get(url, {"year": year, "month": month})
+
+
 def fetch_weather(year: int, month: int, day: int) -> dict:
     """Account-wide weather record for the day.
 

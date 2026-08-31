@@ -50,6 +50,16 @@ def expected_daily_kwh(month: int, peak_kw: float, key: str) -> float:
     return daily_avg_kwh_per_kw(month, key) * peak_kw
 
 
+def expected_kwh_for_days(month: int, peak_kw: float, key: str, days_elapsed: int) -> float:
+    """expected_daily_kwh repeated over days_elapsed days.
+
+    Used for month-to-date comparisons: a mid-month /m run only has actuals
+    for the days that have happened so far, so expected must be prorated to
+    the same number of days rather than compared against a full month.
+    """
+    return expected_daily_kwh(month, peak_kw, key) * days_elapsed
+
+
 def expected_hour_kw(month: int, peak_kw: float, key: str, hour: int) -> float:
     """Cosine-bell expected power at the given hour-of-day.
 

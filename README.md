@@ -1,8 +1,8 @@
 # solar-monitor
 
 Telegram bot that watches a 5-plant Solarman Business fleet, posts an hourly
-Georgian status report and a daily summary to a group, and answers `/s` on
-demand. Runs unattended on a single Linux box with cron + systemd.
+Georgian status report and a daily summary to a group, and answers `/s` and
+`/m` on demand. Runs unattended on a single Linux box with cron + systemd.
 
 ```
                           ┌──────────────────────────────────────────┐
@@ -10,7 +10,7 @@ demand. Runs unattended on a single Linux box with cron + systemd.
                           │                                          │
    cron 20:00        ─►   │ summary.py  →  build_daily_report   ─►   │  Telegram
                           │                                          │   group
-   systemd long-poll ─►   │ bot.py      →  /s   /summary   /help ─►  │
+   systemd long-poll ─►   │ bot.py      →  /s  /summary  /m  /help ─►│
                           │                /power (DM, authorized)   │
                           └──────────────────────────────────────────┘
                                     │                  │
@@ -51,6 +51,13 @@ operational decision, the 3° difference is acceptable for 1-kWp expectations.
   (`სულ ყველა სადგურიდან: … kWh / მოლოდინი … / შეფასება …`).
 - **`/s` or `/summary` in the group** — replies on demand with the same
   daily summary. Open to anyone in the group.
+- **`/m` in the group** — replies on demand with a month-to-date summary:
+  per-plant kWh totals for the current calendar month so far + a fleet
+  footer, same shape as the daily report. Expected output is prorated to
+  the number of days elapsed in the month (via Solarman's
+  `.../stats/month` endpoint, which returns one record per day so far), so
+  a plant performing normally reads as "normal" whether it's the 1st or
+  the 28th. Open to anyone in the group.
 - **`/power` in DM, authorized users only** — live per-plant kW dump in
   English, useful for ad-hoc spot checks. Silent in groups.
 - **Low-power alert (any plant)** — if any plant in the fleet is producing
@@ -175,10 +182,10 @@ cluster just means a new entry with `group="magazia"`.
 ## Languages
 
 - **Telegram group** — Georgian only. Hourly and daily reports, `/s` and
-  `/summary` replies, `/help` are all in Georgian.
+  `/summary` replies, `/m` replies, `/help` are all in Georgian.
 - **Direct messages** — multilingual. `/help` and `/power` reply in English.
-  `/s` still returns the canonical Georgian report (it's the data format,
-  not conversational text).
+  `/s` and `/m` still return the canonical Georgian report (it's the data
+  format, not conversational text).
 - **Logs and error messages on the host** — English (developer-facing).
 
 To extend Georgian coverage to new weather codes as Solarman returns them,

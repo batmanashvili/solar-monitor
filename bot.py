@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Telegram bot — long-polls, handles /s, /summary, /power, /help.
+"""Telegram bot — long-polls, handles /s, /m, /power, /help.
 
 Routing rules (per spec):
 - /s, /summary  → daily Georgian summary. Anyone, anywhere.
+- /m            → month-to-date Georgian summary. Anyone, anywhere.
 - /power        → live per-plant kW table. DM only, AUTHORIZED_USERS only.
 - /help         → command list (Georgian in groups, English in DM).
 - Anything else → silent.
@@ -21,12 +22,13 @@ import requests
 import solarman
 from analytics import (
     build_daily_rows,
+    build_monthly_rows,
     current_weather_code,
     latest_reading,
 )
 from config import AUTHORIZED_USERS, TG_TOKEN
 from plants import PLANTS
-from reports import build_daily_report
+from reports import build_daily_report, build_monthly_report
 from telegram import reply
 
 API = f"https://api.telegram.org/bot{TG_TOKEN}"
@@ -55,6 +57,24 @@ def cmd_summary(chat_id: int, msg_id: int) -> None:
     weather_code = current_weather_code(weather, now.timestamp())
     daily = build_daily_rows(list(PLANTS), records, now)
     reply(chat_id, build_daily_report(now, daily, weather_code), msg_id)
+
+
+def cmd_month(chat_id: int, msg_id: int) -> None:
+    now = datetime.now()
+    try:
+        records = {
+            p.id: solarman.fetch_month_record(p.id, now.year, now.month)
+            for p in PLANTS
+        }
+    except solarman.TokenExpired as e:
+        reply(chat_id, f"⚠ {e}", msg_id)
+        return
+    except Exception as e:
+        reply(chat_id, f"⚠ შეცდომა: {e!r}", msg_id)
+        return
+
+    monthly = build_monthly_rows(list(PLANTS), records, now)
+    reply(chat_id, build_monthly_report(now, monthly), msg_id)
 
 
 def cmd_power(chat_id: int, msg_id: int) -> None:
@@ -87,12 +107,14 @@ def cmd_power(chat_id: int, msg_id: int) -> None:
 HELP_GE = (
     "ბრძანებები:\n"
     "/s ან /summary — დღიური ანგარიში\n"
+    "/m — თვიური ანგარიში\n"
     "/help — ეს შეტყობინება"
 )
 
 HELP_EN = (
     "Commands:\n"
     "/s or /summary — daily summary (Georgian)\n"
+    "/m — month-to-date summary (Georgian)\n"
     "/power — live per-plant kW (DM, authorized users only)\n"
     "/help — this list"
 )
@@ -120,6 +142,8 @@ def handle(update: dict) -> None:
 
     if cmd in ("/s", "/summary"):
         cmd_summary(chat_id, msg_id)
+    elif cmd == "/m":
+        cmd_month(chat_id, msg_id)
     elif cmd == "/help":
         reply(chat_id, HELP_GE if in_group else HELP_EN, msg_id)
     elif cmd == "/power":

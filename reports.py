@@ -9,8 +9,10 @@ from analytics import (
     LowPowerAlert,
     PlantDaily,
     PlantHourly,
+    PlantMonthly,
     aggregate_magazia_daily,
     aggregate_magazia_hourly,
+    aggregate_magazia_monthly,
     fleet_totals,
 )
 from locale_ge import (
@@ -49,7 +51,7 @@ def _block_hourly(row: PlantHourly, weather_ge: str) -> str:
         f'სახელი: "{row.plant.name}" {em}\n'
         f'სტატუსი: "{row.status}"\n'
         f"გამოიმუშავა: {gen}\n"
-        f"საშუალო გამომუშავება: {avg}\n"
+        f"მოსალოდნელი გამომუშავება: {avg}\n"
         f"ამინდი: {weather_ge}"
     )
 
@@ -69,8 +71,27 @@ def _block_daily(row: PlantDaily, weather_ge: str) -> str:
         f'სახელი: "{row.plant.name}" {em}\n'
         f'სტატუსი: "{row.status}"\n'
         f"გამოიმუშავა: {gen}\n"
-        f"საშუალო გამომუშავება: {avg}\n"
+        f"მოსალოდნელი გამომუშავება: {avg}\n"
         f"ამინდი: {weather_ge}"
+    )
+
+
+def _block_monthly(row: PlantMonthly) -> str:
+    em = STATUS_EMOJI[row.status]
+    if row.actual_kwh is not None and row.expected_kwh > 0:
+        gen = fmt_kwh(row.actual_kwh)
+        avg = f"{fmt_kwh(row.expected_kwh)} ({fmt_diff(row.actual_kwh, row.expected_kwh, 'kWh')})"
+    elif row.actual_kwh is not None:
+        gen = fmt_kwh(row.actual_kwh)
+        avg = fmt_kwh(row.expected_kwh) if row.expected_kwh > 0 else "—"
+    else:
+        gen = "—"
+        avg = fmt_kwh(row.expected_kwh) if row.expected_kwh > 0 else "—"
+    return (
+        f'სახელი: "{row.plant.name}" {em}\n'
+        f'სტატუსი: "{row.status}"\n'
+        f"გამოიმუშავა: {gen}\n"
+        f"მოსალოდნელი გამომუშავება: {avg}"
     )
 
 
@@ -104,6 +125,22 @@ def build_daily_report(
     header = f"☀ დღიური ანგარიში — {fmt_date_ge(when)}"
     blocks = [_block_daily(r, weather_ge) for r in standalone]
     blocks.append(_block_daily(magazia, weather_ge))
+    footer = (
+        f"<b>სულ ყველა სადგურიდან: {fmt_kwh(fleet.actual_kwh)}</b>\n"
+        f"მოლოდინი: {fmt_kwh(fleet.expected_kwh)}\n"
+        f"შეფასება: {fmt_percent_vs_avg(fleet.actual_kwh, fleet.expected_kwh)}"
+    )
+    return header + "\n\n" + "\n\n".join(blocks) + "\n\n" + footer
+
+
+def build_monthly_report(when: datetime, monthly_rows: list[PlantMonthly]) -> str:
+    """Header + 3 standalone + combined magazia + fleet footer, month-to-date."""
+    standalone = [r for r in monthly_rows if r.plant.group is None]
+    magazia = aggregate_magazia_monthly(monthly_rows)
+    fleet = fleet_totals(monthly_rows)
+    header = f"📅 თვიური ანგარიში — {GEORGIAN_MONTHS[when.month - 1]} {when.year}"
+    blocks = [_block_monthly(r) for r in standalone]
+    blocks.append(_block_monthly(magazia))
     footer = (
         f"<b>სულ ყველა სადგურიდან: {fmt_kwh(fleet.actual_kwh)}</b>\n"
         f"მოლოდინი: {fmt_kwh(fleet.expected_kwh)}\n"

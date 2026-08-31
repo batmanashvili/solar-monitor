@@ -17,7 +17,7 @@ from locale_ge import (
     STATUS_PARTIAL,
 )
 from plants import MAGAZIA_PEAK_KW, Plant
-from pvgis import expected_daily_kwh, expected_hour_kw
+from pvgis import expected_daily_kwh, expected_hour_kw, expected_kwh_for_days
 
 # --- Tunable thresholds ---------------------------------------------------
 
@@ -59,6 +59,14 @@ class PlantHourly:
 
 @dataclass(frozen=True)
 class PlantDaily:
+    plant: Plant
+    actual_kwh: float | None
+    expected_kwh: float
+    status: str
+
+
+@dataclass(frozen=True)
+class PlantMonthly:
     plant: Plant
     actual_kwh: float | None
     expected_kwh: float
@@ -199,7 +207,22 @@ def aggregate_magazia_daily(rows: list[PlantDaily]) -> PlantDaily:
     )
 
 
-def fleet_totals(rows: list[PlantDaily]) -> FleetTotals:
+def aggregate_magazia_monthly(rows: list[PlantMonthly]) -> PlantMonthly:
+    pair = [r for r in rows if r.plant.group == "magazia"]
+    if len(pair) != 2:
+        raise ValueError(f"expected 2 magazia rows, got {len(pair)}")
+    actuals = [r.actual_kwh for r in pair if r.actual_kwh is not None]
+    actual = sum(actuals) if actuals else None
+    expected = sum(r.expected_kwh for r in pair)
+    return PlantMonthly(
+        plant=_VIRTUAL_MAGAZIA,
+        actual_kwh=actual,
+        expected_kwh=expected,
+        status=_worst([r.status for r in pair]),
+    )
+
+
+def fleet_totals(rows: list[PlantDaily] | list[PlantMonthly]) -> FleetTotals:
     actual = sum((r.actual_kwh or 0.0) for r in rows)
     expected = sum(r.expected_kwh for r in rows)
     return FleetTotals(actual_kwh=actual, expected_kwh=expected)
@@ -264,4 +287,22 @@ def build_daily_rows(
         exp = expected_daily_kwh(when.month, p.peak_kw, p.baseline_key)
         status = classify_daily(p, actual_f, exp)
         rows.append(PlantDaily(p, actual_f, exp, status))
+    return rows
+
+
+def build_monthly_rows(
+    plants: list[Plant],
+    month_records: dict[int, dict],
+    when: datetime,
+) -> list[PlantMonthly]:
+    rows: list[PlantMonthly] = []
+    for p in plants:
+        record = month_records.get(p.id) or {}
+        stats = record.get("statistics") or {}
+        actual = stats.get("generationValue")
+        actual_f: float | None = None if actual is None else float(actual)
+        days_elapsed = len(record.get("records") or []) or when.day
+        exp = expected_kwh_for_days(when.month, p.peak_kw, p.baseline_key, days_elapsed)
+        status = classify_daily(p, actual_f, exp)
+        rows.append(PlantMonthly(p, actual_f, exp, status))
     return rows
