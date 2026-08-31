@@ -28,8 +28,8 @@ Georgian status report and a daily summary to a group, and answers `/s` and
 | sabajo      | 65363679    |  50 kW| Vale   | flat roof     |   0°  | `pvgis_roof_3.json`  |
 | naokhrebi   | 65363631    |  50 kW| Vale   | ground        |  37°  | `pvgis_ground_37.json`|
 | EMPA        | 65355538    | 500 kW| Arali  | ground        |  37°  | `pvgis_ground_37.json`|
-| magazia50   | 65773276    |  50 kW| Arali  | flat roof     |   3°  | `pvgis_roof_3.json`  |
-| magazia30   | 65773310    |  30 kW| Arali  | flat roof     |   3°  | `pvgis_roof_3.json`  |
+| magazia50   | 66605360    |  50 kW| Arali  | flat roof     |   3°  | `pvgis_roof_3.json`  |
+| magazia30   | 66605349    |  30 kW| Arali  | flat roof     |   3°  | `pvgis_roof_3.json`  |
 
 `magazia50` and `magazia30` share the same roof. They are **combined into a
 single virtual `magazia` block** for the hourly and daily reports, but
@@ -80,7 +80,7 @@ shared building blocks.
 |---------------|-----------------------------------------------------------------|
 | `config.py`   | Single `.env` loader; exports constants used everywhere.         |
 | `plants.py`   | Typed catalog of the 5 plants + magazia grouping.                |
-| `solarman.py` | Thin HTTP client: `fetch_day_record`, `fetch_weather`, `TokenExpired`. |
+| `solarman.py` | Thin HTTP client: `fetch_day_record`, `fetch_month_record`, `fetch_weather`, `TokenExpired`, `PlantAccessDenied`. |
 | `pvgis.py`    | PVGIS baseline lookups + cosine-bell synthetic hourly expected.  |
 | `analytics.py`| Status classifier, magazia aggregation, fleet totals, magazia low-alert. |
 | `locale_ge.py`| Georgian status labels, weather translation, number formatters.  |
