@@ -77,7 +77,7 @@ def fmt_kwh(value: float | None) -> str:
 def fmt_diff(actual: float, expected: float, unit: str) -> str:
     """e.g. '25.4 kW მოსალოდნელზე მაღალი' or '50.2 kWh მოსალოდნელზე დაბალი'."""
     diff = actual - expected
-    direction = "მოსალოდნელზე მაღალი" if diff >= 0 else "მოსალოდნელზე დაბალი"
+    direction = "მოსალოდნელზე მაღალი" if diff >= 0 else "მოსალოდნელზე დაბალი ⭕"
     return f"{abs(diff):.1f} {unit} {direction}"
 
 
