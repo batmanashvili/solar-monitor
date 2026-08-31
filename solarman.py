@@ -31,6 +31,19 @@ class TokenExpired(RuntimeError):
     """Raised when the API returns 401/403 and no refresh token is available."""
 
 
+class PlantAccessDenied(RuntimeError):
+    """Raised when Solarman returns {"code": "access_denied"} for a specific
+    plant — the account/token is valid (other plants on it still work), but
+    this plant_id is no longer authorized. Usually means the plant's ID
+    changed or its sharing/ownership was revoked on the Solarman dashboard —
+    not a token problem, so refreshing won't fix it.
+    """
+
+    def __init__(self, plant_id: int, url: str):
+        self.plant_id = plant_id
+        super().__init__(f"access_denied for plant {plant_id} ({url}) — check plant ID / sharing on Solarman dashboard")
+
+
 # Mutable access token — updated in-process when auto-refresh succeeds.
 _access_token: str = SOLARMAN_TOKEN
 _refresh_token: str = SOLARMAN_REFRESH_TOKEN
@@ -103,10 +116,25 @@ def _persist_tokens(access: str, refresh: str) -> None:
     env_path.write_text(text)
 
 
-def _get(url: str, params: dict | None = None) -> dict:
+def _error_code(r: requests.Response) -> str | None:
+    """Best-effort read of Solarman's {"code": "..."} error body."""
+    try:
+        return r.json().get("code")
+    except ValueError:
+        return None
+
+
+def _get(url: str, params: dict | None = None, plant_id: int | None = None) -> dict:
     token_used = _access_token
     r = requests.get(url, headers=_headers(), params=params, timeout=20)
     if r.status_code in (401, 403):
+        if _error_code(r) == "access_denied" and plant_id is not None:
+            # Not a token problem — refreshing won't help (verified: a
+            # freshly-refreshed token still gets access_denied for a plant
+            # the account no longer has access to). Fail fast and name the
+            # plant so it's obvious this needs a dashboard/plants.py check,
+            # not a token refresh.
+            raise PlantAccessDenied(plant_id, url)
         with _refresh_lock:
             if _access_token != token_used:
                 # Another call already refreshed while we were waiting for
@@ -117,6 +145,8 @@ def _get(url: str, params: dict | None = None) -> dict:
         if refreshed:
             r = requests.get(url, headers=_headers(), params=params, timeout=20)
             if r.status_code in (401, 403):
+                if _error_code(r) == "access_denied" and plant_id is not None:
+                    raise PlantAccessDenied(plant_id, url)
                 raise TokenExpired(f"{r.status_code} after token refresh — refresh_token may be expired")
         else:
             raise TokenExpired(f"{r.status_code} from {url} — refresh SOLARMAN_TOKEN or SOLARMAN_REFRESH_TOKEN")
@@ -134,7 +164,7 @@ def fetch_day_record(plant_id: int, year: int, month: int, day: int) -> dict:
                                      most recent live power as generationPower kW)
     """
     url = f"{SOLARMAN_BASE_URL}/maintain-s/history/power/{plant_id}/record"
-    return _get(url, {"year": year, "month": month, "day": day})
+    return _get(url, {"year": year, "month": month, "day": day}, plant_id=plant_id)
 
 
 def fetch_month_record(plant_id: int, year: int, month: int) -> dict:
@@ -146,7 +176,7 @@ def fetch_month_record(plant_id: int, year: int, month: int) -> dict:
                                      generationValue, fullPowerHoursDay)
     """
     url = f"{SOLARMAN_BASE_URL}/maintain-s/history/power/{plant_id}/stats/month"
-    return _get(url, {"year": year, "month": month})
+    return _get(url, {"year": year, "month": month}, plant_id=plant_id)
 
 
 def fetch_weather(year: int, month: int, day: int) -> dict:

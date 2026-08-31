@@ -27,7 +27,7 @@ from analytics import (
     latest_reading,
 )
 from config import AUTHORIZED_USERS, TG_TOKEN
-from plants import PLANTS
+from plants import PLANTS, PLANTS_BY_ID
 from reports import build_daily_report, build_monthly_report
 from telegram import reply
 
@@ -47,6 +47,11 @@ def cmd_summary(chat_id: int, msg_id: int) -> None:
             for p in PLANTS
         }
         weather = solarman.fetch_weather(now.year, now.month, now.day)
+    except solarman.PlantAccessDenied as e:
+        name = PLANTS_BY_ID.get(e.plant_id)
+        name = name.name if name else e.plant_id
+        reply(chat_id, f"⚠ {name}-ზე წვდომა შეზღუდულია (access_denied) — შეამოწმეთ plant ID/sharing Solarman-ზე", msg_id)
+        return
     except solarman.TokenExpired as e:
         reply(chat_id, f"⚠ {e}", msg_id)
         return
@@ -66,6 +71,11 @@ def cmd_month(chat_id: int, msg_id: int) -> None:
             p.id: solarman.fetch_month_record(p.id, now.year, now.month)
             for p in PLANTS
         }
+    except solarman.PlantAccessDenied as e:
+        name = PLANTS_BY_ID.get(e.plant_id)
+        name = name.name if name else e.plant_id
+        reply(chat_id, f"⚠ {name}-ზე წვდომა შეზღუდულია (access_denied) — შეამოწმეთ plant ID/sharing Solarman-ზე", msg_id)
+        return
     except solarman.TokenExpired as e:
         reply(chat_id, f"⚠ {e}", msg_id)
         return
@@ -85,6 +95,11 @@ def cmd_power(chat_id: int, msg_id: int) -> None:
             p.id: solarman.fetch_day_record(p.id, now.year, now.month, now.day)
             for p in PLANTS
         }
+    except solarman.PlantAccessDenied as e:
+        name = PLANTS_BY_ID.get(e.plant_id)
+        name = name.name if name else e.plant_id
+        reply(chat_id, f"⚠ {name}-ზე წვდომა შეზღუდულია (access_denied) — შეამოწმეთ plant ID/sharing Solarman-ზე", msg_id)
+        return
     except solarman.TokenExpired as e:
         reply(chat_id, f"⚠ {e}", msg_id)
         return
