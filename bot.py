@@ -4,6 +4,8 @@
 Routing rules (per spec):
 - /s, /summary  → daily Georgian summary. Anyone, anywhere.
 - /m            → month-to-date Georgian summary. Anyone, anywhere.
+- /mode         → group only: pick hourly notification mode (all / warnings
+                  only) via inline buttons. Any group member. Silent in DM.
 - /power        → live per-plant kW table. DM only, AUTHORIZED_USERS only.
 - /help         → command list (Georgian in groups, English in DM).
 - Anything else → silent.
@@ -29,7 +31,8 @@ from analytics import (
 from config import AUTHORIZED_USERS, TG_TOKEN
 from plants import PLANTS, PLANTS_BY_ID
 from reports import build_daily_report, build_monthly_report
-from telegram import reply
+from settings import MODE_ALL, MODE_WARNINGS, get_mode, set_mode
+from telegram import answer_callback, edit_message, reply, set_group_commands
 
 API = f"https://api.telegram.org/bot{TG_TOKEN}"
 
@@ -123,6 +126,7 @@ HELP_GE = (
     "ბრძანებები:\n"
     "/s ან /summary — დღიური ანგარიში\n"
     "/m — თვიური ანგარიში\n"
+    "/mode — შეტყობინებების რეჟიმი\n"
     "/help — ეს შეტყობინება"
 )
 
@@ -135,9 +139,60 @@ HELP_EN = (
 )
 
 
+# --- Notification mode (group only) --------------------------------------
+
+MODE_LABELS = {
+    MODE_ALL: "🔔 ყველა შეტყობინება",
+    MODE_WARNINGS: "⚠ მხოლოდ გაფრთხილებები",
+}
+CALLBACK_PREFIX = "mode:"
+
+
+def _mode_view() -> tuple[str, dict]:
+    current = get_mode()
+    text = f"შეტყობინებების რეჟიმი: <b>{MODE_LABELS[current]}</b>"
+    keyboard = {
+        "inline_keyboard": [
+            [{
+                "text": ("✅ " if m == current else "") + label,
+                "callback_data": CALLBACK_PREFIX + m,
+            }]
+            for m, label in MODE_LABELS.items()
+        ]
+    }
+    return text, keyboard
+
+
+def cmd_mode(chat_id: int, msg_id: int) -> None:
+    text, keyboard = _mode_view()
+    reply(chat_id, text, msg_id, reply_markup=keyboard)
+
+
+def handle_callback(cb: dict) -> None:
+    data = cb.get("data") or ""
+    msg = cb.get("message") or {}
+    chat = msg.get("chat") or {}
+    if not data.startswith(CALLBACK_PREFIX) or chat.get("type") not in ("group", "supergroup"):
+        answer_callback(cb["id"])
+        return
+    mode = data[len(CALLBACK_PREFIX):]
+    if mode not in MODE_LABELS:
+        answer_callback(cb["id"])
+        return
+    changed = mode != get_mode()
+    set_mode(mode)
+    answer_callback(cb["id"], "რეჟიმი შეიცვალა" if changed else "")
+    if changed:
+        text, keyboard = _mode_view()
+        edit_message(chat["id"], msg["message_id"], text, keyboard)
+
+
 # --- Update dispatcher ---------------------------------------------------
 
 def handle(update: dict) -> None:
+    if "callback_query" in update:
+        handle_callback(update["callback_query"])
+        return
     msg = update.get("message")
     if not msg or "text" not in msg:
         return
@@ -159,6 +214,9 @@ def handle(update: dict) -> None:
         cmd_summary(chat_id, msg_id)
     elif cmd == "/m":
         cmd_month(chat_id, msg_id)
+    elif cmd == "/mode":
+        if in_group:  # silent in DM
+            cmd_mode(chat_id, msg_id)
     elif cmd == "/help":
         reply(chat_id, HELP_GE if in_group else HELP_EN, msg_id)
     elif cmd == "/power":
@@ -174,6 +232,12 @@ def handle(update: dict) -> None:
 
 def main() -> None:
     log.info("solar-bot starting (authorized=%s)", AUTHORIZED_USERS or "<none>")
+    set_group_commands([
+        ("s", "დღიური ანგარიში"),
+        ("m", "თვიური ანგარიში"),
+        ("mode", "შეტყობინებების რეჟიმი"),
+        ("help", "ბრძანებების სია"),
+    ])
     offset = 0
     while True:
         try:
@@ -182,7 +246,7 @@ def main() -> None:
                 params={
                     "offset": offset,
                     "timeout": 30,
-                    "allowed_updates": '["message"]',
+                    "allowed_updates": '["message", "callback_query"]',
                 },
                 timeout=40,
             )

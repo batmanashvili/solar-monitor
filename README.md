@@ -11,7 +11,7 @@ Georgian status report and a daily summary to a group, and answers `/s` and
    cron 20:00        ─►   │ summary.py  →  build_daily_report   ─►   │  Telegram
                           │                                          │   group
    systemd long-poll ─►   │ bot.py      →  /s  /summary  /m  /help ─►│
-                          │                /power (DM, authorized)   │
+                          │                /mode (group), /power (DM)│
                           └──────────────────────────────────────────┘
                                     │                  │
                                     ▼                  ▼
@@ -58,6 +58,12 @@ operational decision, the 3° difference is acceptable for 1-kWp expectations.
   `.../stats/month` endpoint, which returns one record per day so far), so
   a plant performing normally reads as "normal" whether it's the 1st or
   the 28th. Open to anyone in the group.
+- **`/mode` in the group** — shows inline buttons to switch the hourly
+  notifications between *all* (full report every hour) and *warnings only*
+  (the hourly report is posted only when a plant is offline/partial; the
+  low-power alert and error messages always go out). Any group member can
+  switch it. Silent in DMs. The choice is stored in `data/settings.json`
+  and read by the hourly cron job. The daily summary is unaffected.
 - **`/power` in DM, authorized users only** — live per-plant kW dump in
   English, useful for ad-hoc spot checks. Silent in groups.
 - **Low-power alert (any plant)** — if any plant in the fleet is producing
@@ -224,7 +230,7 @@ reload will pick up the new baseline.
   this is acceptable for now; if the reported `weatherPic` codes drift
   from real conditions, we'll re-capture the cURL with a Georgia-correct
   region or wire a different weather provider.
-- **No persistence** — every run hits the API fresh. A 5-plant call is ~1s
+- **Minimal persistence** — only the `/mode` choice (`data/settings.json`); every run hits the API fresh. A 5-plant call is ~1s
   total; not worth caching.
 
 ---

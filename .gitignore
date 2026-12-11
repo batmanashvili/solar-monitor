@@ -16,3 +16,6 @@ plant_snapshot.png
 # runtime artefacts
 logs/
 *.log
+
+data/settings.json
+data/settings.tmp

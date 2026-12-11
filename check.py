@@ -8,6 +8,10 @@ don't spam the group at night.
 If either magazia30 or magazia50 dips below the alert threshold during
 the working window, an additional Georgian alert is posted naming the
 specific offender (per SOLAR_PLANTS.md spec).
+
+The group can switch to "warnings only" mode (see settings.py, /mode in
+bot.py): the hourly report is then posted only when a plant is offline or
+partial; the low-power alert and error messages are always posted.
 """
 from __future__ import annotations
 
@@ -20,8 +24,10 @@ from analytics import (
     current_weather_code,
     low_power_alert,
 )
+from locale_ge import STATUS_OFFLINE, STATUS_PARTIAL
 from plants import PLANTS, PLANTS_BY_ID
 from reports import build_hourly_report, build_low_power_alert
+from settings import MODE_ALL, get_mode
 from telegram import send_to_group
 
 ALERT_HOUR_RANGE = (10, 17)  # post at 10:00..16:00 inclusive
@@ -53,7 +59,10 @@ def main() -> int:
     weather_code = current_weather_code(weather, now.timestamp())
     hourly = build_hourly_rows(list(PLANTS), records, now)
 
-    send_to_group(build_hourly_report(now, hourly, weather_code))
+    # "warnings" mode: the routine report goes out only if a plant needs attention.
+    has_problem = any(r.status in (STATUS_OFFLINE, STATUS_PARTIAL) for r in hourly)
+    if get_mode() == MODE_ALL or has_problem:
+        send_to_group(build_hourly_report(now, hourly, weather_code))
 
     alert = low_power_alert(hourly, now)
     if alert:
