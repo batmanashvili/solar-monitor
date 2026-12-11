@@ -13,13 +13,15 @@ log = logging.getLogger(__name__)
 _API = f"https://api.telegram.org/bot{TG_TOKEN}"
 
 
-def _post(payload: dict, method: str = "sendMessage") -> None:
+def _post(payload: dict, method: str = "sendMessage") -> bool:
     try:
         r = requests.post(f"{_API}/{method}", data=payload, timeout=15)
         if not r.ok:
             log.warning("telegram send failed %s: %s", r.status_code, r.text[:200])
+        return r.ok
     except requests.RequestException as e:
         log.warning("telegram send error: %r", e)
+        return False
 
 
 def send_to_group(text: str) -> None:
@@ -57,12 +59,13 @@ def edit_message(chat_id: int, message_id: int, text: str, reply_markup: dict) -
     )
 
 
-def set_group_commands(commands: list[tuple[str, str]]) -> None:
-    """Populate the "/" menu for group chats only (DMs keep their own list)."""
-    _post(
-        {
-            "commands": json.dumps([{"command": c, "description": d} for c, d in commands]),
-            "scope": json.dumps({"type": "all_group_chats"}),
-        },
-        "setMyCommands",
-    )
+def set_group_commands(commands: list[tuple[str, str]]) -> bool:
+    """Populate the "/" menu for group chats only (DMs keep their own list).
+
+    Admins need their own scope: a list there overrides `all_group_chats`.
+    """
+    payload = json.dumps([{"command": c, "description": d} for c, d in commands])
+    return all([
+        _post({"commands": payload, "scope": json.dumps({"type": scope})}, "setMyCommands")
+        for scope in ("all_group_chats", "all_chat_administrators")
+    ])

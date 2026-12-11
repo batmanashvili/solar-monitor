@@ -130,6 +130,13 @@ HELP_GE = (
     "/help — ეს შეტყობინება"
 )
 
+GROUP_COMMANDS = [
+    ("s", "დღიური ანგარიში"),
+    ("m", "თვიური ანგარიში"),
+    ("mode", "შეტყობინებების რეჟიმი"),
+    ("help", "ბრძანებების სია"),
+]
+
 HELP_EN = (
     "Commands:\n"
     "/s or /summary — daily summary (Georgian)\n"
@@ -143,7 +150,7 @@ HELP_EN = (
 
 MODE_LABELS = {
     MODE_ALL: "🔔 ყველა შეტყობინება",
-    MODE_WARNINGS: "⚠ მხოლოდ გაფრთხილებები",
+    MODE_WARNINGS: "⚠️ მხოლოდ გაფრთხილებები",
 }
 CALLBACK_PREFIX = "mode:"
 
@@ -232,14 +239,12 @@ def handle(update: dict) -> None:
 
 def main() -> None:
     log.info("solar-bot starting (authorized=%s)", AUTHORIZED_USERS or "<none>")
-    set_group_commands([
-        ("s", "დღიური ანგარიში"),
-        ("m", "თვიური ანგარიში"),
-        ("mode", "შეტყობინებების რეჟიმი"),
-        ("help", "ბრძანებების სია"),
-    ])
     offset = 0
+    menu_registered = False
     while True:
+        # Retried until it succeeds: the network may not be up yet at boot.
+        if not menu_registered:
+            menu_registered = set_group_commands(GROUP_COMMANDS)
         try:
             r = requests.get(
                 f"{API}/getUpdates",
